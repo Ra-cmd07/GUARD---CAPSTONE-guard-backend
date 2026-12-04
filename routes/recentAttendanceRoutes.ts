@@ -1,6 +1,10 @@
 import { Router } from 'express';
-import { getRecentAttendanceDetailed } from '../controllers/recentAttendanceController';
-import { protect } from '../middleware/authMiddleware';
+import { 
+  getRecentAttendanceDetailed,
+  deleteAllPartialAttendance,
+  deleteBulkPartialAttendance
+} from '../controllers/recentAttendanceController';
+import { protect, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
 
@@ -12,5 +16,20 @@ const router = Router();
  * - Parents with phone numbers
  */
 router.get('/recent-detailed', protect, getRecentAttendanceDetailed);
+
+/**
+ * DELETE /api/attendance/partial/all
+ * Deletes ALL partial attendance records (Recent Scan records)
+ * Admin only
+ */
+router.delete('/partial/all', protect, requireRole('admin'), deleteAllPartialAttendance);
+
+/**
+ * DELETE /api/attendance/partial/bulk
+ * Deletes specific partial attendance records by IDs
+ * Admin only
+ * Body: { ids: number[] }
+ */
+router.delete('/partial/bulk', protect, requireRole('admin'), deleteBulkPartialAttendance);
 
 export default router;

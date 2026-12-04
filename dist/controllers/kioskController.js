@@ -120,7 +120,20 @@ async function kioskScan(req, res) {
         }
         else if (scan_method === 'RFID') {
             // identifier = RFID uid
+            console.log('🔍 RFID LOOKUP:');
+            console.log('   Looking for rfid_uid:', identifier);
+            console.log('   Query: SELECT s.* FROM students s WHERE UPPER(s.rfid_uid) = UPPER(?) AND s.is_active = 1');
             const [rows] = await db_1.default.execute('SELECT s.* FROM students s WHERE UPPER(s.rfid_uid) = UPPER(?) AND s.is_active = 1', [identifier]);
+            console.log('   Query returned', rows.length, 'rows');
+            if (rows.length > 0) {
+                console.log('   Found student:', rows[0].name);
+            }
+            else {
+                console.log('   ❌ No student found with this RFID UID');
+                // Check if ANY students have RFID UIDs
+                const [allRfid] = await db_1.default.execute('SELECT id, name, rfid_uid FROM students WHERE rfid_uid IS NOT NULL AND rfid_uid != "" LIMIT 5');
+                console.log('   Sample RFID UIDs in database:', allRfid);
+            }
             student = rows[0];
         }
         else if (scan_method === 'BLE') {
@@ -277,6 +290,7 @@ async function kioskScan(req, res) {
         res.status(201).json({
             message: 'Attendance recorded',
             attendanceId,
+            student_id: student.id,
             student_name: student.name,
             status,
             session,

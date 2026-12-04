@@ -4,6 +4,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getRecentAttendanceDetailed = getRecentAttendanceDetailed;
+exports.deleteAllPartialAttendance = deleteAllPartialAttendance;
+exports.deleteBulkPartialAttendance = deleteBulkPartialAttendance;
 const db_1 = __importDefault(require("../lib/db"));
 /**
  * GET /api/attendance/recent-detailed
@@ -123,5 +125,58 @@ async function getRecentAttendanceDetailed(req, res) {
     catch (error) {
         console.error('❌ Error fetching recent attendance:', error);
         res.status(500).json({ error: 'Server error fetching recent attendance' });
+    }
+}
+/**
+ * DELETE /api/attendance/partial/all
+ * Deletes ALL records from partial_attendance table (Recent Scan records)
+ * Admin only
+ */
+async function deleteAllPartialAttendance(req, res) {
+    try {
+        console.log('🗑️ Deleting ALL partial attendance records...');
+        const [result] = await db_1.default.execute('DELETE FROM partial_attendance');
+        const deletedCount = result.affectedRows || 0;
+        console.log(`✅ Deleted ${deletedCount} partial attendance records`);
+        res.json({
+            success: true,
+            deletedCount,
+            message: `Successfully deleted ${deletedCount} recent scan record(s)`
+        });
+    }
+    catch (error) {
+        console.error('❌ Error deleting all partial attendance:', error);
+        res.status(500).json({ error: 'Server error deleting partial attendance records' });
+    }
+}
+/**
+ * DELETE /api/attendance/partial/bulk
+ * Deletes specific records from partial_attendance table by IDs
+ * Admin only
+ * Body: { ids: number[] }
+ */
+async function deleteBulkPartialAttendance(req, res) {
+    try {
+        const { ids } = req.body;
+        if (!ids || !Array.isArray(ids) || ids.length === 0) {
+            res.status(400).json({ error: 'Invalid or empty IDs array' });
+            return;
+        }
+        console.log(`🗑️ Deleting ${ids.length} partial attendance records:`, ids);
+        // Use parameterized query to prevent SQL injection
+        const placeholders = ids.map(() => '?').join(',');
+        const query = `DELETE FROM partial_attendance WHERE id IN (${placeholders})`;
+        const [result] = await db_1.default.execute(query, ids);
+        const deletedCount = result.affectedRows || 0;
+        console.log(`✅ Deleted ${deletedCount} partial attendance records`);
+        res.json({
+            success: true,
+            deletedCount,
+            message: `Successfully deleted ${deletedCount} recent scan record(s)`
+        });
+    }
+    catch (error) {
+        console.error('❌ Error deleting bulk partial attendance:', error);
+        res.status(500).json({ error: 'Server error deleting selected partial attendance records' });
     }
 }
