@@ -7,6 +7,7 @@ const express_1 = require("express");
 const db_1 = __importDefault(require("../lib/db"));
 const http_1 = __importDefault(require("http"));
 const notificationController_1 = require("../controllers/notificationController");
+const localPhotoUpload_1 = require("../utils/localPhotoUpload");
 const router = (0, express_1.Router)();
 // Rate limiting: prevent duplicate scans within cooldown period
 const studentScanCooldown = {}; // studentId -> timestamp
@@ -21,8 +22,9 @@ router.post('/scan-ble', async (req, res) => {
     console.log('🔵 BLE SCAN REQUEST RECEIVED');
     console.log('═══════════════════════════════════════════════════');
     try {
-        const { kiosk_id } = req.body;
+        const { kiosk_id, photo_base64 } = req.body;
         console.log('   Kiosk ID:', kiosk_id);
+        console.log('   Photo provided:', photo_base64 ? `Yes (${(photo_base64.length / 1024).toFixed(2)} KB)` : 'No');
         if (!kiosk_id) {
             console.log('   ❌ ERROR: No kiosk_id provided');
             return res.status(400).json({ error: 'kiosk_id is required' });
@@ -141,6 +143,27 @@ router.post('/scan-ble', async (req, res) => {
         }
         console.log(`   💾 Creating partial attendance (session: ${session}, status: ${status})...`);
         // ──────────────────────────────────────────────────────────────
+        // SAVE PHOTO: Store captured photo from webcam
+        // ──────────────────────────────────────────────────────────────
+        let photoPath = null;
+        if (photo_base64) {
+            try {
+                console.log('   📸 Saving captured photo...');
+                // Clean base64 string (remove data:image prefix if present)
+                const base64Data = photo_base64.replace(/^data:image\/\w+;base64,/, '');
+                // Use the same photo saving method as other controllers
+                photoPath = await (0, localPhotoUpload_1.savePhotoLocally)(base64Data, student.name, 'ble');
+                console.log(`   ✅ Photo saved: ${photoPath}`);
+            }
+            catch (photoError) {
+                console.error('   ⚠️  Photo save error:', photoError);
+                // Continue without photo if save fails
+            }
+        }
+        else {
+            console.log('   ⚠️  No photo provided in request');
+        }
+        // ──────────────────────────────────────────────────────────────
         // STEP 1: Queue SMS to parents (async, non-blocking)
         // Pass status to customize the message
         // ──────────────────────────────────────────────────────────────
@@ -157,9 +180,14 @@ router.post('/scan-ble', async (req, res) => {
         });
         await db_1.default.execute(`INSERT INTO partial_attendance
        (student_id, student_name, kiosk_id, scan_method, status, approval_status, 
-        session, date, time_in, created_at)
-       VALUES (?, ?, ?, 'BLE', ?, 'PENDING', ?, ?, ?, NOW())`, [student.id, student.name, kiosk.id, status, session, today, timeStr]);
-        console.log('   ✅ Partial attendance created!');
+        session, date, time_in, photo_path, created_at)
+       VALUES (?, ?, ?, 'BLE', ?, 'PENDING', ?, ?, ?, ?, NOW())`, [student.id, student.name, kiosk.id, status, session, today, timeStr, photoPath]);
+        // Get the inserted attendance_id
+        const [insertResult] = await db_1.default.execute(`SELECT id FROM partial_attendance 
+       WHERE student_id = ? AND date = ? AND session = ? 
+       ORDER BY created_at DESC LIMIT 1`, [student.id, today, session]);
+        const attendanceId = insertResult[0]?.id;
+        console.log(`   ✅ Partial attendance created! ID: ${attendanceId}`);
         // ──────────────────────────────────────────────────────────────
         // STEP 3: Create notification for student
         // ──────────────────────────────────────────────────────────────
@@ -195,6 +223,8 @@ router.post('/scan-ble', async (req, res) => {
             student_id: student.id,
             student_name: student.name,
             attendance_status: status, // Time-In, Late, or Time-Out
+            attendance_id: attendanceId,
+            photo_path: photoPath,
             status: 'partial_attendance_recorded',
             message: `${student.name} - ${status} recorded!`
         };
@@ -218,7 +248,7 @@ async function callESP32Scan(esp32Ip) {
             port: 80,
             path: '/scan',
             method: 'GET',
-            timeout: 5000
+            timeout: 60000 // 60 seconds (1 minute) - gives students time to bring BLE device closer
         };
         const req = http_1.default.request(options, (res) => {
             let data = '';

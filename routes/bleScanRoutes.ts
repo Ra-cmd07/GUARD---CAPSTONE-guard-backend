@@ -302,7 +302,7 @@ async function callESP32Scan(esp32Ip: string): Promise<any> {
       port: 80,
       path: '/scan',
       method: 'GET',
-      timeout: 5000
+      timeout: 60000 // 60 seconds (1 minute) - gives students time to bring BLE device closer
     };
 
     const req = http.request(options, (res) => {

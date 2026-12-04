@@ -63,6 +63,7 @@ const sf2Routes_1 = __importDefault(require("./routes/sf2Routes"));
 const settingsRoutes_1 = __importDefault(require("./routes/settingsRoutes"));
 const buildingRoutes_1 = __importDefault(require("./routes/buildingRoutes"));
 const attendanceAlertController_1 = require("./controllers/attendanceAlertController");
+const presenceMonitor_1 = require("./utils/presenceMonitor");
 const errorMiddleware_1 = require("./middleware/errorMiddleware");
 const app = (0, express_1.default)();
 const PORT = parseInt(process.env.PORT || '5000');
@@ -268,6 +269,9 @@ async function findAvailablePort(startPort, attempts = 6) {
         };
         runWithDelay();
         console.log(`⏰ Attendance threshold checker scheduled (runs daily)`);
+        // ── BLE Presence Monitoring (60-min absence alerts) ──────────────
+        (0, presenceMonitor_1.startPresenceMonitoring)();
+        console.log(`👁️  BLE presence monitor started (checks every 15 min during school hours)`);
     });
 })();
 exports.default = app;
