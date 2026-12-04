@@ -139,10 +139,27 @@ export async function kioskScan(req: Request, res: Response): Promise<void> {
       student = (rows as any[])[0];
     } else if (scan_method === 'RFID') {
       // identifier = RFID uid
+      console.log('🔍 RFID LOOKUP:');
+      console.log('   Looking for rfid_uid:', identifier);
+      console.log('   Query: SELECT s.* FROM students s WHERE UPPER(s.rfid_uid) = UPPER(?) AND s.is_active = 1');
+      
       const [rows] = await pool.execute(
         'SELECT s.* FROM students s WHERE UPPER(s.rfid_uid) = UPPER(?) AND s.is_active = 1',
         [identifier]
       ) as any[];
+      
+      console.log('   Query returned', (rows as any[]).length, 'rows');
+      if ((rows as any[]).length > 0) {
+        console.log('   Found student:', (rows as any[])[0].name);
+      } else {
+        console.log('   ❌ No student found with this RFID UID');
+        // Check if ANY students have RFID UIDs
+        const [allRfid] = await pool.execute(
+          'SELECT id, name, rfid_uid FROM students WHERE rfid_uid IS NOT NULL AND rfid_uid != "" LIMIT 5'
+        ) as any[];
+        console.log('   Sample RFID UIDs in database:', allRfid);
+      }
+      
       student = (rows as any[])[0];
     } else if (scan_method === 'BLE') {
       // identifier = MAC address
