@@ -348,6 +348,7 @@ export async function kioskScan(req: Request, res: Response): Promise<void> {
     res.status(201).json({
       message:      'Attendance recorded',
       attendanceId,
+      student_id:   student.id,
       student_name: student.name,
       status,
       session,
