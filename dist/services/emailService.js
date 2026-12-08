@@ -1,37 +1,23 @@
 "use strict";
 /**
  * Email Service for OTP Delivery
- * Uses Nodemailer with Gmail SMTP
+ * Uses Resend API (Modern Email Service)
  */
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendOTPEmail = sendOTPEmail;
-exports.sendEmail = sendEmail;
 exports.verifyEmailConfig = verifyEmailConfig;
-const nodemailer_1 = __importDefault(require("nodemailer"));
-// Create reusable transporter
-const transporter = nodemailer_1.default.createTransport({
-    host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.EMAIL_PORT || '587'),
-    secure: false, // true for 465, false for other ports
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-    },
-});
+const resend_1 = require("resend");
+const resend = new resend_1.Resend(process.env.RESEND_API_KEY);
 /**
  * Send OTP email to user
  */
 async function sendOTPEmail(email, otpCode, userName) {
     try {
         console.log(`📧 Sending OTP to: ${email}`);
-        const mailOptions = {
-            from: process.env.EMAIL_FROM || `AttendBox <${process.env.EMAIL_USER}>`,
-            to: email,
+        const { data, error } = await resend.emails.send({
+            from: process.env.EMAIL_FROM || 'AttendBox <onboarding@resend.dev>',
+            to: [email],
             subject: 'Your AttendBox Login OTP Code',
-            text: `Your OTP code is: ${otpCode}\n\nThis code will expire in 5 minutes.\nDo not share this code with anyone.\n\n- AttendBox Security`,
             html: `
         <!DOCTYPE html>
         <html>
@@ -84,9 +70,12 @@ async function sendOTPEmail(email, otpCode, userName) {
         </body>
         </html>
       `,
-        };
-        const info = await transporter.sendMail(mailOptions);
-        console.log(`✅ OTP email sent successfully: ${info.messageId}`);
+        });
+        if (error) {
+            console.error('❌ Error sending OTP email:', error);
+            return false;
+        }
+        console.log(`✅ OTP email sent successfully: ${data?.id}`);
         return true;
     }
     catch (error) {
@@ -95,34 +84,15 @@ async function sendOTPEmail(email, otpCode, userName) {
     }
 }
 /**
- * Send generic email
- */
-async function sendEmail(options) {
-    try {
-        console.log(`📧 Sending email to: ${options.to}`);
-        const mailOptions = {
-            from: process.env.EMAIL_FROM || `AttendBox <${process.env.EMAIL_USER}>`,
-            to: options.to,
-            subject: options.subject,
-            text: options.text,
-            html: options.html,
-        };
-        const info = await transporter.sendMail(mailOptions);
-        console.log(`✅ Email sent successfully: ${info.messageId}`);
-        return true;
-    }
-    catch (error) {
-        console.error('❌ Error sending email:', error);
-        return false;
-    }
-}
-/**
  * Verify email configuration
  */
 async function verifyEmailConfig() {
     try {
-        await transporter.verify();
-        console.log('✅ Email configuration is valid');
+        if (!process.env.RESEND_API_KEY) {
+            console.error('❌ RESEND_API_KEY not configured');
+            return false;
+        }
+        console.log('✅ Resend API key is configured');
         return true;
     }
     catch (error) {
